@@ -12,7 +12,7 @@ import org.testcontainers.utility.DockerImageName;
  * localhost config in application.properties — so tests never touch a developer's DB.
  */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
 	@Bean
 	@ServiceConnection
