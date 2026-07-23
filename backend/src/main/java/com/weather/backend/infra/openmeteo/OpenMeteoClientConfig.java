@@ -20,6 +20,11 @@ class OpenMeteoClientConfig {
         return build(properties.geocodingUrl(), properties);
     }
 
+    @Bean
+    RestClient forecastRestClient(OpenMeteoProperties properties) {
+        return build(properties.forecastUrl(), properties);
+    }
+
     private static RestClient build(String baseUrl, OpenMeteoProperties properties) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());

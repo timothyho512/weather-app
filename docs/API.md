@@ -200,6 +200,9 @@ favourites-only).
 - `hourly`: exactly **24 entries** — the next 24 hours, sliced from the current hour
   (Open-Meteo returns full calendar days; the slice is service logic).
 - `daily`: exactly **7 entries**.
+- `precipitationProbability` (hourly) and `precipitationProbabilityMax` (daily) may be
+  **`null`** — Open-Meteo can genuinely have no probability for a period; we pass the unknown
+  through rather than fabricate `0`, and the UI renders it as `—`.
 - The display **name** isn't here — the client already holds the chosen label from the
   suggestion. Open-Meteo's forecast endpoint doesn't return a place name.
 
