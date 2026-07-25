@@ -55,6 +55,21 @@ class ForecastServiceTest {
     }
 
     @Test
+    void keepsTheInProgressHourWhenCurrentTimeCarriesMinutes() {
+        // Open-Meteo's current.time is not on the hourly grid — it carries minutes (e.g. 17:45), while
+        // the hourly entries are on the hour. The strip must still start at the hour in progress
+        // (17:00), not skip to 18:00: only that hourly cell carries the current hour's rain probability.
+        LocalDateTime currentTime = LocalDateTime.parse("2026-07-22T17:45");
+        Forecast full = forecastWith(currentTime, hourlyFrom(currentTime.toLocalDate().atStartOfDay(), 48));
+        ForecastService service = new ForecastService(stubReturning(full));
+
+        Forecast result = service.getForecast(51.5, -0.13);
+
+        assertThat(result.hourly()).hasSize(24);
+        assertThat(result.hourly().get(0).time()).isEqualTo(LocalDateTime.parse("2026-07-22T17:00"));
+    }
+
+    @Test
     void passesLocationUnitsCurrentAndDailyThroughUnchanged() {
         Forecast full = forecastWith(CURRENT_HOUR, hourlyFrom(CURRENT_HOUR.toLocalDate().atStartOfDay(), 48));
         ForecastService service = new ForecastService(stubReturning(full));
