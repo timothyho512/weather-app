@@ -89,6 +89,13 @@ class LocationControllerTest {
     }
 
     @Test
+    void rejectsLimitBelowOneAsValidationError() throws Exception {
+        mockMvc.perform(get("/api/v1/locations").param("query", "lon").param("limit", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     void mapsUpstreamFailureToBadGateway() throws Exception {
         given(locationService.suggest(anyString(), anyInt()))
                 .willThrow(new UpstreamException("geocoding down"));

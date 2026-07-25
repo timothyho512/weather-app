@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -122,6 +123,37 @@ class FavouriteControllerTest {
                                 {"label":"Nowhere","latitude":200,"longitude":-0.13}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void rejectsEmptyBodyAsValidationError() throws Exception {
+        mockMvc.perform(post("/api/v1/favourites").contentType(MediaType.APPLICATION_JSON).content(""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void rejectsWrongTypedFieldAsValidationError() throws Exception {
+        mockMvc.perform(post("/api/v1/favourites")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"label":"London","latitude":"north","longitude":-0.13}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void rejectsUnsupportedContentTypeAsUnsupportedMediaType() throws Exception {
+        mockMvc.perform(post("/api/v1/favourites").contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
+    }
+
+    @Test
+    void rejectsUnsupportedMethodAsMethodNotAllowed() throws Exception {
+        mockMvc.perform(put("/api/v1/favourites"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
     }
 
     @Test
