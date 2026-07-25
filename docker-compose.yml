@@ -9,7 +9,9 @@ services:
       POSTGRES_USER: weather
       POSTGRES_PASSWORD: weather
     ports:
-      - "5432:5432"
+      # Host side is 5435, not 5432: a Homebrew Postgres already holds 5432 on the
+      # dev machine. Inside the container Postgres still listens on 5432.
+      - "5435:5432"
     volumes:
       - weather-pgdata:/var/lib/postgresql/data
     healthcheck:
