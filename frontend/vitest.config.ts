@@ -12,6 +12,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // A concrete origin so client fetches resolve to absolute URLs MSW can match.
+    environmentOptions: { jsdom: { url: "http://localhost:3000" } },
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     css: true,
