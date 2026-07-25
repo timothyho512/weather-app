@@ -126,3 +126,14 @@ export interface CreateFavouriteRequest {
   latitude: number;
   longitude: number;
 }
+
+/**
+ * A place the user has chosen (from a suggestion or a favourite chip): the label plus the
+ * coordinates the forecast is fetched by. The forecast endpoint doesn't return a name, so the
+ * client carries the label it already holds (docs/API.md §2).
+ */
+export interface SelectedLocation {
+  label: string;
+  latitude: number;
+  longitude: number;
+}
