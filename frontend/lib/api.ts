@@ -66,8 +66,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-// --- SWR keys: the request URL is the cache key (docs/FRONTEND.md §5). Sharing a key
-//     means the star, the home chips, and the board dedup onto one favourites request. ---
+// --- SWR keys: the request URL is the cache key (docs/FRONTEND.md §5). ---
+//
+// Favourites are one resource with two projections: the plain list (names + coords) and the
+// weather-enriched list. Because the key IS the URL, these are two independent cache entries — the
+// ⭐ and home chips read the plain key and dedup onto one request; the board reads the enriched
+// key. A mutation through either must invalidate the other, or the un-mutated view shows a stale
+// list until it revalidates (FavouriteStar / RemoveFavouriteButton do exactly this).
 
 export const FAVOURITES_KEY = `${API_BASE}/favourites`;
 export const FAVOURITES_WEATHER_KEY = `${API_BASE}/favourites?expand=weather`;

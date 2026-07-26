@@ -1,14 +1,20 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { server } from "../test/msw/server";
 import { renderWithSwr } from "../test/renderWithSwr";
 import { LONDON, sampleForecast } from "../test/fixtures";
 import SearchPage from "./page";
 
+// Stand in for Next's router-backed hook: the page reads the initial selection from the URL, so the
+// test controls those params directly rather than mounting a real router.
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => nav.params }));
+
 describe("SearchPage", () => {
   beforeEach(() => {
+    nav.params = new URLSearchParams();
     server.use(
       http.get("*/api/v1/favourites", () => HttpResponse.json({ favourites: [] })),
       http.get("*/api/v1/locations", () => HttpResponse.json({ results: [LONDON] })),
@@ -32,5 +38,21 @@ describe("SearchPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Overcast")).toBeInTheDocument();
     expect(screen.queryByText(/tap ⭐ to save/i)).not.toBeInTheDocument();
+  });
+
+  it("deep-links straight to a forecast when the URL carries a place (a favourite card link)", async () => {
+    nav.params = new URLSearchParams({
+      label: LONDON.label,
+      latitude: String(LONDON.latitude),
+      longitude: String(LONDON.longitude),
+    });
+
+    renderWithSwr(<SearchPage />);
+
+    // No searching needed — the place from the URL loads its forecast immediately.
+    expect(
+      await screen.findByRole("heading", { name: LONDON.label }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Overcast")).toBeInTheDocument();
   });
 });

@@ -1,8 +1,13 @@
 "use client";
 
 import { IconStar, IconStarFilled } from "@tabler/icons-react";
-import useSWR from "swr";
-import { FAVOURITES_KEY, createFavourite, deleteFavourite } from "@/lib/api";
+import useSWR, { useSWRConfig } from "swr";
+import {
+  FAVOURITES_KEY,
+  FAVOURITES_WEATHER_KEY,
+  createFavourite,
+  deleteFavourite,
+} from "@/lib/api";
 import type { Favourite, FavouritesResponse, SelectedLocation } from "@/lib/types";
 
 // Coordinates are the favourite's identity (see DATA_MODEL uniqueness). Compare with a small
@@ -24,6 +29,7 @@ function sameLocation(a: SelectedLocation, b: SelectedLocation): boolean {
  */
 export function FavouriteStar({ location }: { location: SelectedLocation }) {
   const { data, mutate } = useSWR<FavouritesResponse>(FAVOURITES_KEY);
+  const { mutate: mutateGlobal } = useSWRConfig();
   const favourites = data?.favourites ?? [];
   const existing = favourites.find((f) => sameLocation(f, location));
   const isFavourite = Boolean(existing);
@@ -66,6 +72,10 @@ export function FavouriteStar({ location }: { location: SelectedLocation }) {
           },
         );
       }
+      // The board reads the weather-enriched key, a separate cache entry (docs/API.md
+      // ?expand=weather). Invalidate it too so a place added/removed here shows up on the board
+      // without a stale flash — the mirror of RemoveFavouriteButton invalidating the plain key.
+      await mutateGlobal(FAVOURITES_WEATHER_KEY);
     } catch {
       // The mutation failed and SWR has already rolled the optimistic change back
       // (rollbackOnError), so the UI is consistent. Catching here just stops the expected
