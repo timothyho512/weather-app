@@ -49,13 +49,13 @@ class LocationControllerTest {
     }
 
     @Test
-    void defaultsLimitToFiveWhenAbsent() throws Exception {
+    void defaultsLimitToTenWhenAbsent() throws Exception {
         given(locationService.suggest(anyString(), anyInt())).willReturn(List.of());
 
         mockMvc.perform(get("/api/v1/locations").param("query", "lon"))
                 .andExpect(status().isOk());
 
-        org.mockito.Mockito.verify(locationService).suggest(eq("lon"), eq(5));
+        org.mockito.Mockito.verify(locationService).suggest(eq("lon"), eq(10));
     }
 
     @Test
@@ -82,8 +82,18 @@ class LocationControllerTest {
     }
 
     @Test
-    void rejectsLimitAboveTenAsValidationError() throws Exception {
-        mockMvc.perform(get("/api/v1/locations").param("query", "lon").param("limit", "11"))
+    void acceptsLimitUpToOneHundred() throws Exception {
+        given(locationService.suggest(anyString(), anyInt())).willReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/locations").param("query", "lon").param("limit", "100"))
+                .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(locationService).suggest(eq("lon"), eq(100));
+    }
+
+    @Test
+    void rejectsLimitAboveOneHundredAsValidationError() throws Exception {
+        mockMvc.perform(get("/api/v1/locations").param("query", "lon").param("limit", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
