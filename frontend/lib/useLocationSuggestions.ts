@@ -19,9 +19,12 @@ export interface LocationSuggestionsResult {
  * drive keyboard highlighting — while the dropdown stays a pure presentational listbox.
  */
 export function useLocationSuggestions(query: string): LocationSuggestionsResult {
-  const active = query.trim().length >= MIN_QUERY_LENGTH;
+  // Key (and search) on the trimmed query: gating already uses it, and keying on the raw string
+  // would make "lon" and "lon " separate cache entries and forward the whitespace to the backend.
+  const trimmed = query.trim();
+  const active = trimmed.length >= MIN_QUERY_LENGTH;
   const { data, isLoading, error } = useSWR<LocationsResponse>(
-    active ? locationsKey(query) : null,
+    active ? locationsKey(trimmed) : null,
   );
 
   return {

@@ -28,6 +28,21 @@ describe("useLocationSuggestions", () => {
     expect(result.current.active).toBe(true);
   });
 
+  it("trims the query before keying/fetching, so whitespace variants share one entry", async () => {
+    let sentQuery: string | null = null;
+    server.use(
+      http.get("*/api/v1/locations", ({ request }) => {
+        sentQuery = new URL(request.url).searchParams.get("query");
+        return HttpResponse.json({ results: [LONDON] });
+      }),
+    );
+
+    const { result } = renderHook(() => useLocationSuggestions("  lon  "), { wrapper });
+
+    await waitFor(() => expect(result.current.suggestions).toEqual([LONDON]));
+    expect(sentQuery).toBe("lon");
+  });
+
   it("does not fetch for a query below the minimum length", async () => {
     // No handler registered: onUnhandledRequest "error" would fail the test if it fetched.
     const onError = vi.fn();
