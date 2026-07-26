@@ -114,16 +114,16 @@ population, and builds null-tolerant labels.
 
 **Request:** `GET /api/v1/locations?query=london&limit=100`
 
-**On `limit` and reachability.** Open-Meteo matches the city name only (there is no
-region/country filter parameter), so a search like `london` returns *every* London ranked
-by population — England, then Ontario, Ohio, …, Arkansas. The genuinely useful namesakes
-sit below the top few, so the client fetches a wide set (up to `100`) in **one** call,
-displays the top 10, and reveals the rest on demand ("More matching locations") purely
-client-side — no further requests. `100` is Open-Meteo's hard ceiling: it caps geocoding
-responses at 100 and offers no pagination, so a match ranked beyond 100 is **not
-reachable**. That's an accepted limitation of this provider; richer free-text search or a
-match past 100 would require a different geocoder. (A future `country`/`admin1` filter on
-top of the fetched set is a possible refinement — deferred; see [FRONTEND.md](FRONTEND.md).)
+**On `limit` and reachability.** Open-Meteo searches by place name and supports an optional
+`countryCode` filter, but it has no `admin1`/region filter. This application currently exposes
+only `query` and `limit`, so a search like `london` is global and returns Londons across England,
+Ontario, Ohio, …, Arkansas, ranked by population. The genuinely useful namesakes sit below the top
+few, so the client fetches a wide set (up to `100`) in **one** call, displays the top 10, and reveals
+the rest on demand ("More matching locations") purely client-side — no further requests. `100` is
+Open-Meteo's hard ceiling: it caps geocoding responses at 100 and offers no pagination, so a match
+ranked beyond 100 is **not reachable**. That's an accepted provider limitation; richer free-text
+search or a match past 100 would require a different geocoder. Passing through `countryCode` and
+adding explicit region refinement are possible future improvements; see [FRONTEND.md](FRONTEND.md).
 
 **200**
 ```json
