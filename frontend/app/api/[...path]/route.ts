@@ -27,6 +27,13 @@ const HOP_BY_HOP_HEADERS = [
   "upgrade",
 ];
 
+// On the response we drop the hop-by-hop set for the same reason, plus the transfer-framing pair:
+// undici transparently decodes the upstream body but leaves content-encoding/content-length
+// describing the *pre-decode* bytes. We re-frame the (already-decoded) body on the way out, so
+// relaying that stale framing would make the browser double-decode a wrong-length body
+// (ERR_CONTENT_DECODING_FAILED). Resource headers (content-type, Location, …) are untouched.
+const RESPONSE_STRIP_HEADERS = [...HOP_BY_HOP_HEADERS, "content-encoding", "content-length"];
+
 /** Read at request time (not module load) so tests and serverless runtimes can set it. */
 function backendUrl(): string {
   return process.env.BACKEND_URL ?? DEFAULT_BACKEND_URL;
@@ -46,6 +53,15 @@ function apiErrorResponse(status: number, code: string, message: string): Respon
 function forwardHeaders(request: Request): Headers {
   const headers = new Headers(request.headers);
   for (const name of HOP_BY_HOP_HEADERS) {
+    headers.delete(name);
+  }
+  return headers;
+}
+
+/** Copy the upstream headers minus transfer framing and hop-by-hop (see RESPONSE_STRIP_HEADERS). */
+function responseHeaders(upstream: Response): Headers {
+  const headers = new Headers(upstream.headers);
+  for (const name of RESPONSE_STRIP_HEADERS) {
     headers.delete(name);
   }
   return headers;
@@ -80,12 +96,14 @@ async function proxy(request: Request): Promise<Response> {
     return apiErrorResponse(502, "UPSTREAM_ERROR", "The weather service is currently unavailable.");
   }
 
-  // Stream the backend's response straight back — status, body, and headers (e.g. Location on
-  // a 201) preserved. The contract is identical whether Spring is hit here or directly.
+  // Stream the backend's response straight back — status, body, and resource headers (e.g. Location
+  // on a 201) preserved; only transfer-framing and hop-by-hop headers are dropped (they describe the
+  // hop we just terminated, not the body we forward). The contract is identical whether Spring is
+  // hit here or directly.
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: upstream.headers,
+    headers: responseHeaders(upstream),
   });
 }
 

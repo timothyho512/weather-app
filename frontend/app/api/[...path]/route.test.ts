@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { gzipSync } from "node:zlib";
 import { http, HttpResponse, delay } from "msw";
 import { server } from "../../../test/msw/server";
 import { GET, POST, DELETE } from "./route";
@@ -75,6 +76,36 @@ describe("BFF proxy", () => {
     );
 
     expect(response.status).toBe(204);
+  });
+
+  it("strips transfer-framing and hop-by-hop headers from the upstream response", async () => {
+    // undici transparently decodes a gzipped upstream body but leaves content-encoding/-length
+    // describing the *pre-decode* bytes. Relaying them makes the browser double-decode
+    // (ERR_CONTENT_DECODING_FAILED) over a wrong length; hop-by-hop headers describe one hop only.
+    const gz = gzipSync(Buffer.from(JSON.stringify({ location: { timezone: "Europe/London" } })));
+    server.use(
+      http.get(`${BACKEND}/api/v1/forecast`, () =>
+        new HttpResponse(gz, {
+          headers: {
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+            "content-length": String(gz.length),
+            connection: "keep-alive",
+          },
+        }),
+      ),
+    );
+
+    const response = await GET(
+      frontendRequest("/api/v1/forecast?latitude=51.5&longitude=-0.13"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("content-length")).toBeNull();
+    expect(response.headers.get("connection")).toBeNull();
+    // Resource headers (not transfer framing) are preserved.
+    expect(response.headers.get("content-type")).toMatch(/application\/json/);
   });
 
   it("passes an upstream error status and ApiError body through unchanged", async () => {
