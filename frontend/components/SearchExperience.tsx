@@ -8,15 +8,23 @@ import { ForecastView } from "@/components/ForecastView";
 import type { LocationSuggestion, SelectedLocation } from "@/lib/types";
 
 // Turn a favourite card's link (`/?label&latitude&longitude`) into a starting selection. Returns
-// null unless all three are present and the coordinates parse, so a bare "/" stays on the empty
-// state rather than trying to render a forecast for NaN.
+// null unless all three are present and the coordinates are finite numbers, so a bare or partial
+// "/" URL stays on the empty state rather than seeding a bogus forecast.
 function locationFromParams(
   params: ReturnType<typeof useSearchParams>,
 ): SelectedLocation | null {
   const label = params.get("label");
-  const latitude = Number(params.get("latitude"));
-  const longitude = Number(params.get("longitude"));
-  if (!label || Number.isNaN(latitude) || Number.isNaN(longitude)) {
+  const latitudeRaw = params.get("latitude");
+  const longitudeRaw = params.get("longitude");
+  // Check presence before coercing: Number(null) and Number("") are 0, not NaN, so a missing
+  // coordinate would otherwise slip past a Number.isNaN guard and seed a forecast for (0, 0). The
+  // falsy check rejects null/"" but keeps a legitimate "0" (that string is truthy).
+  if (!label || !latitudeRaw || !longitudeRaw) {
+    return null;
+  }
+  const latitude = Number(latitudeRaw);
+  const longitude = Number(longitudeRaw);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
     return null;
   }
   return { label, latitude, longitude };

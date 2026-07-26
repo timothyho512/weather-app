@@ -55,4 +55,15 @@ describe("SearchPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Overcast")).toBeInTheDocument();
   });
+
+  it("stays on the empty state when the URL has a label but no coordinates", async () => {
+    // A partial/hand-typed URL: missing lat/lon must fall back to the empty state, not seed a
+    // forecast for (0, 0) — Number(null) is 0, not NaN, so the guard must check presence.
+    nav.params = new URLSearchParams({ label: LONDON.label });
+
+    renderWithSwr(<SearchPage />);
+
+    expect(await screen.findByText(/tap ⭐ to save/i)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: LONDON.label })).not.toBeInTheDocument();
+  });
 });
