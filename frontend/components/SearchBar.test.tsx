@@ -56,6 +56,23 @@ describe("SearchBar", () => {
     expect(onSelect).toHaveBeenCalledWith(LONDON);
   });
 
+  it("closes the dropdown when clicking outside it", async () => {
+    stubLocations();
+    renderWithSwr(
+      <div>
+        <SearchBar onSelect={vi.fn()} />
+        <button type="button">elsewhere</button>
+      </div>,
+    );
+
+    await userEvent.type(screen.getByRole("combobox"), "lon");
+    await screen.findByRole("option", { name: LONDON.label });
+
+    await userEvent.click(screen.getByRole("button", { name: "elsewhere" }));
+
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
   it("closes the dropdown on Escape", async () => {
     stubLocations();
     renderWithSwr(<SearchBar onSelect={vi.fn()} />);

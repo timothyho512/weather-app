@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useDebounce } from "@/lib/useDebounce";
 import { useLocationSuggestions } from "@/lib/useLocationSuggestions";
 import type { LocationSuggestion } from "@/lib/types";
@@ -25,6 +25,7 @@ export function SearchBar({
   const debouncedQuery = useDebounce(query, DEBOUNCE_MS);
   const { active, isLoading, error, suggestions } = useLocationSuggestions(debouncedQuery);
   const listboxId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const showDropdown = open && active;
 
@@ -34,10 +35,26 @@ export function SearchBar({
     setHighlighted(NONE);
   }
 
-  function close() {
+  const close = useCallback(() => {
     setOpen(false);
     setHighlighted(NONE);
-  }
+  }, []);
+
+  // Close the dropdown when the user clicks anywhere outside it (Escape and selection already
+  // close it). Listening on mousedown — not blur — keeps focus handling out of it and still fires
+  // before a click elsewhere would; the ref lets a click *inside* (a suggestion) pass through.
+  useEffect(() => {
+    if (!showDropdown) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        close();
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [showDropdown, close]);
 
   function choose(location: LocationSuggestion) {
     onSelect(location);
@@ -73,7 +90,7 @@ export function SearchBar({
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <SearchInput
         value={query}
         onChange={change}
