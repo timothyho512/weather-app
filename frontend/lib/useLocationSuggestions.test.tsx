@@ -43,6 +43,21 @@ describe("useLocationSuggestions", () => {
     expect(sentQuery).toBe("lon");
   });
 
+  it("fetches a wide set (limit 100) so low-ranked matches can be revealed client-side", async () => {
+    let sentLimit: string | null = null;
+    server.use(
+      http.get("*/api/v1/locations", ({ request }) => {
+        sentLimit = new URL(request.url).searchParams.get("limit");
+        return HttpResponse.json({ results: [LONDON] });
+      }),
+    );
+
+    const { result } = renderHook(() => useLocationSuggestions("lon"), { wrapper });
+
+    await waitFor(() => expect(result.current.suggestions).toEqual([LONDON]));
+    expect(sentLimit).toBe("100");
+  });
+
   it("does not fetch for a query below the minimum length", async () => {
     // No handler registered: onUnhandledRequest "error" would fail the test if it fetched.
     const onError = vi.fn();

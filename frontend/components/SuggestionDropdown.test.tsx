@@ -12,8 +12,10 @@ const baseProps = {
   isLoading: false,
   error: undefined,
   highlightedIndex: -1,
+  canShowMore: false,
   onSelect: vi.fn(),
   onHighlight: vi.fn(),
+  onShowMore: vi.fn(),
 };
 
 describe("SuggestionDropdown", () => {
@@ -48,5 +50,21 @@ describe("SuggestionDropdown", () => {
     render(<SuggestionDropdown {...baseProps} suggestions={[]} />);
     expect(screen.getByText(/no matches/i)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("renders the 'More' control and reports clicks when more can be shown", async () => {
+    const onShowMore = vi.fn();
+    render(<SuggestionDropdown {...baseProps} canShowMore onShowMore={onShowMore} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /more matching locations/i }));
+
+    expect(onShowMore).toHaveBeenCalledOnce();
+  });
+
+  it("omits the 'More' control when nothing more can be shown", () => {
+    render(<SuggestionDropdown {...baseProps} canShowMore={false} />);
+    expect(
+      screen.queryByRole("button", { name: /more matching locations/i }),
+    ).not.toBeInTheDocument();
   });
 });

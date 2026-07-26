@@ -5,12 +5,29 @@ import { describe, it, expect, vi } from "vitest";
 import { server } from "../test/msw/server";
 import { renderWithSwr } from "../test/renderWithSwr";
 import { LONDON } from "../test/fixtures";
+import type { LocationSuggestion } from "@/lib/types";
 import { SearchBar } from "./SearchBar";
 
 function stubLocations() {
   server.use(
     http.get("*/api/v1/locations", () => HttpResponse.json({ results: [LONDON] })),
   );
+}
+
+// N distinct London namesakes — models Open-Meteo returning far more than the dropdown shows.
+function londons(count: number): LocationSuggestion[] {
+  return Array.from({ length: count }, (_, i) => ({ ...LONDON, id: i + 1, label: `London ${i + 1}` }));
+}
+
+function stubManyLocations(results: LocationSuggestion[]) {
+  let calls = 0;
+  server.use(
+    http.get("*/api/v1/locations", () => {
+      calls += 1;
+      return HttpResponse.json({ results });
+    }),
+  );
+  return { calls: () => calls };
 }
 
 describe("SearchBar", () => {
@@ -83,6 +100,39 @@ describe("SearchBar", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  it("shows the first 10 matches and reveals the rest on demand without refetching", async () => {
+    const backend = stubManyLocations(londons(12));
+    renderWithSwr(<SearchBar onSelect={vi.fn()} />);
+
+    await userEvent.type(screen.getByRole("combobox"), "lon");
+    await screen.findByRole("option", { name: "London 1" });
+
+    // Only the top 10 of the 12 fetched are shown.
+    expect(screen.getAllByRole("option")).toHaveLength(10);
+
+    await userEvent.click(screen.getByRole("button", { name: /more matching locations/i }));
+
+    // The remaining two are revealed from the already-fetched set — no second request.
+    expect(screen.getAllByRole("option")).toHaveLength(12);
+    expect(
+      screen.queryByRole("button", { name: /more matching locations/i }),
+    ).not.toBeInTheDocument();
+    expect(backend.calls()).toBe(1);
+  });
+
+  it("offers no 'More' control when every match already fits", async () => {
+    stubManyLocations(londons(3));
+    renderWithSwr(<SearchBar onSelect={vi.fn()} />);
+
+    await userEvent.type(screen.getByRole("combobox"), "lon");
+    await screen.findByRole("option", { name: "London 1" });
+
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(
+      screen.queryByRole("button", { name: /more matching locations/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("marks the combobox expanded only while suggestions are shown", async () => {

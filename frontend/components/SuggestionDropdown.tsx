@@ -14,8 +14,10 @@ interface SuggestionDropdownProps {
   isLoading: boolean;
   error: unknown;
   highlightedIndex: number;
+  canShowMore: boolean;
   onSelect: (location: LocationSuggestion) => void;
   onHighlight: (index: number) => void;
+  onShowMore: () => void;
 }
 
 // The suggestions popup — a presentational listbox. The parent (SearchBar) owns the fetch and the
@@ -27,8 +29,10 @@ export function SuggestionDropdown({
   isLoading,
   error,
   highlightedIndex,
+  canShowMore,
   onSelect,
   onHighlight,
+  onShowMore,
 }: SuggestionDropdownProps) {
   if (isLoading) {
     return (
@@ -47,17 +51,30 @@ export function SuggestionDropdown({
   }
 
   return (
-    <ul id={listboxId} role="listbox" className="divide-y divide-gray-100">
-      {suggestions.map((suggestion, index) => (
-        <SuggestionItem
-          key={suggestion.id}
-          id={optionId(listboxId, index)}
-          suggestion={suggestion}
-          highlighted={index === highlightedIndex}
-          onSelect={onSelect}
-          onHighlight={() => onHighlight(index)}
-        />
-      ))}
-    </ul>
+    <>
+      <ul id={listboxId} role="listbox" className="divide-y divide-gray-100">
+        {suggestions.map((suggestion, index) => (
+          <SuggestionItem
+            key={suggestion.id}
+            id={optionId(listboxId, index)}
+            suggestion={suggestion}
+            highlighted={index === highlightedIndex}
+            onSelect={onSelect}
+            onHighlight={() => onHighlight(index)}
+          />
+        ))}
+      </ul>
+      {canShowMore && (
+        <button
+          type="button"
+          // Keep focus on the input so keyboard navigation continues after revealing more.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onShowMore}
+          className="w-full border-t border-gray-100 p-3 text-center text-sm font-medium text-blue-600 hover:bg-gray-50"
+        >
+          More matching locations
+        </button>
+      )}
+    </>
   );
 }

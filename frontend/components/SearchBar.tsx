@@ -9,6 +9,10 @@ import { SuggestionDropdown, optionId } from "./SuggestionDropdown";
 
 const DEBOUNCE_MS = 250;
 const NONE = -1;
+// Show a first page of matches; "More" reveals another page from the already-fetched set. Keeping
+// the dropdown short keeps common searches uncluttered while low-ranked namesakes stay reachable
+// (docs/FRONTEND.md §5).
+const PAGE_SIZE = 10;
 
 // The combobox: owns the query, its debounce, and the keyboard/highlight state, then coordinates
 // the input and the (presentational) suggestion listbox. Implements the ARIA combobox pattern —
@@ -22,12 +26,25 @@ export function SearchBar({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(NONE);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const debouncedQuery = useDebounce(query, DEBOUNCE_MS);
   const { active, isLoading, error, suggestions } = useLocationSuggestions(debouncedQuery);
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const showDropdown = open && active;
+  // Slice for display; keyboard nav and highlighting run over the visible options only.
+  const visible = suggestions.slice(0, visibleCount);
+  const canShowMore = suggestions.length > visible.length;
+
+  // A new query is a fresh result set — collapse back to the first page. Reset during render
+  // (React's recommended alternative to a setState-in-effect) by tracking the query the current
+  // count belongs to.
+  const [pagedQuery, setPagedQuery] = useState(debouncedQuery);
+  if (debouncedQuery !== pagedQuery) {
+    setPagedQuery(debouncedQuery);
+    setVisibleCount(PAGE_SIZE);
+  }
 
   function change(value: string) {
     setQuery(value);
@@ -66,7 +83,7 @@ export function SearchBar({
     if (!showDropdown) {
       return;
     }
-    const count = suggestions.length;
+    const count = visible.length;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -79,7 +96,7 @@ export function SearchBar({
       case "Enter":
         if (highlighted >= 0 && highlighted < count) {
           event.preventDefault();
-          choose(suggestions[highlighted]);
+          choose(visible[highlighted]);
         }
         break;
       case "Escape":
@@ -107,12 +124,14 @@ export function SearchBar({
         <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
           <SuggestionDropdown
             listboxId={listboxId}
-            suggestions={suggestions}
+            suggestions={visible}
             isLoading={isLoading}
             error={error}
             highlightedIndex={highlighted}
+            canShowMore={canShowMore}
             onSelect={choose}
             onHighlight={setHighlighted}
+            onShowMore={() => setVisibleCount((c) => c + PAGE_SIZE)}
           />
         </div>
       )}

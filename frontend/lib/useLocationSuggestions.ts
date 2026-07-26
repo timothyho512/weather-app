@@ -6,6 +6,11 @@ import type { LocationSuggestion, LocationsResponse } from "./types";
 // to null means SWR simply doesn't fetch (docs/FRONTEND.md §5: conditional fetching).
 export const MIN_QUERY_LENGTH = 2;
 
+// Fetch the whole candidate set in one call (Open-Meteo's ceiling). The dropdown shows the top few
+// and reveals the rest client-side, so a low-ranked namesake (London, Ohio) stays reachable without
+// another request (docs/FRONTEND.md §5, docs/API.md §1).
+export const SUGGESTION_FETCH_LIMIT = 100;
+
 export interface LocationSuggestionsResult {
   active: boolean;
   isLoading: boolean;
@@ -24,7 +29,7 @@ export function useLocationSuggestions(query: string): LocationSuggestionsResult
   const trimmed = query.trim();
   const active = trimmed.length >= MIN_QUERY_LENGTH;
   const { data, isLoading, error } = useSWR<LocationsResponse>(
-    active ? locationsKey(trimmed) : null,
+    active ? locationsKey(trimmed, SUGGESTION_FETCH_LIMIT) : null,
   );
 
   return {
