@@ -108,7 +108,7 @@ FavouritesPage (favourites/page.tsx)  [fetch] GET /favourites?expand=weather
 ### Data-fetching boundaries
 | Component | Endpoint | When |
 |---|---|---|
-| `SuggestionDropdown` | `GET /locations?query=` | debounced, per keystroke |
+| `SuggestionDropdown` | `GET /locations?query=&limit=100` | debounced, once per query (see *Suggestion reveal* below) |
 | `ForecastView` | `GET /forecast?lat&lon` | on selecting a place |
 | `FavouriteChips` | `GET /favourites` | home load |
 | `FavouritesPage` | `GET /favourites?expand=weather` | favourites load |
@@ -129,7 +129,7 @@ One cache entry per request URL:
 | `/api/v1/favourites` | the favourites list — the **shared** resource |
 | `/api/v1/favourites?expand=weather` | the board's enriched cards |
 | `/api/v1/forecast?latitude=…&longitude=…` | a forecast, one entry per viewed place |
-| `/api/v1/locations?query=…` | suggestions, one entry per distinct query |
+| `/api/v1/locations?query=…&limit=…` | suggestions, one entry per distinct query (fetched wide, revealed progressively) |
 
 What it saves: round-trips to **our own backend** — instant UI on revisit, page switches,
 and repeated queries; plus **dedup**, so the star and chips share one favourites request
@@ -148,13 +148,41 @@ Everything else is local and unshared:
 - `SearchInput` — query string + debounce (~250 ms, min 2–3 chars); the dropdown is SWR
   keyed on the debounced query (identical queries cached, stale ones dropped).
 - Dropdown open / highlighted index.
+- **Visible-suggestion count** — how many of the fetched suggestions to show (starts at 10,
+  grows by 10 on "More"); resets to 10 when the query changes. See *Suggestion reveal*.
 
 No Redux / global store — SWR (server data) + `useState` (UI state) is the whole model.
+
+### Suggestion reveal (top 10 + "More matching locations")
+Open-Meteo matches on the **city name only** — searching `london` returns every London
+ranked by population, and the useful namesakes (London **Ohio**, London **Arkansas**) sit
+below the top few. So the dropdown must let a user reach them without inventing a query
+syntax the geocoder can't honour.
+
+The approach: **one fetch, client-side reveal.** On each (debounced) query the dropdown
+fetches a wide set in a single call (`limit=100`, Open-Meteo's ceiling), **displays the top
+10**, and shows a **"More matching locations"** control that reveals the next 10 from the
+already-fetched set — **no further requests** (it's a slice of cached data, not pagination).
+It stops at 100: Open-Meteo caps responses at 100 and can't paginate, so a match ranked
+beyond 100 is unreachable (an accepted provider limitation — [API.md §1](API.md)). Fetching
+100 vs 10 is a negligible payload on one call, so "fast and uncluttered" comes from *showing*
+10, not from *fetching* 10.
+
+*Deferred refinement:* a `Country`/region filter over the fetched set (matching the real
+`admin1`/`country`/`countryCode` fields) would let a user narrow without scrolling. Left out
+for now — the reveal control already fixes the reachability defect; the filter is additive.
 
 ### Every fetch handles three outcomes
 SWR exposes `data` / `isLoading` / `error`, so each fetch renders **loading**
 (skeleton/spinner), **error** (clean retry message), and **empty** (no suggestions / no
 favourites) — never happy-path only.
+
+### Retry policy — bounded, and only where a retry can help
+SWR's default is to retry a failed fetch **forever**, which hammers a down backend endlessly and
+even retries deterministic `4xx`s that can't recover. The global config ([`providers.tsx`](../../frontend/app/providers.tsx))
+overrides that: `shouldRetryOnError` retries only **transient** failures (`5xx`/upstream/network),
+never a `4xx`; and `errorRetryCount` **caps** the attempts so a hard-down backend backs off and
+stops. The view still recovers — via the error state's "Try again" and SWR's `revalidateOnReconnect`.
 
 ### Two caches, one hierarchy
 The **client SWR cache** (this tab) is separate from the **Spring forecast cache**
