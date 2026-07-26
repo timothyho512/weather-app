@@ -63,8 +63,16 @@ the big version would violate "simplest thing that works."
   and it protects the rate limit.
 - Each suggestion is labelled **`City, Region, Country`** — that *is* the country
   disambiguation (London, England, GB vs London, Ontario, CA).
-- **Re-rank results by population** — Open-Meteo doesn't always return the obvious
-  city first (e.g. "manc" buried Manchester). This is business logic in the service.
+- **Reachability of low-ranked namesakes** — since Open-Meteo matches the city name only
+  (no region filter) and ranks by population, "London, Ohio" sits well below "London, GB".
+  The client fetches a wide set (`limit=100`, the provider ceiling) in one call, shows the
+  top 10, and reveals more on demand — client-side, no extra requests ([API.md §1](API.md),
+  [FRONTEND.md §5](FRONTEND.md)). Beyond 100 is unreachable (no upstream pagination).
+- **Re-rank results — exact name matches first, then by population.** Places named
+  *exactly* what was typed sort ahead of longer/partial hits ("London" before
+  "Londonderry"/"London Colney"), each group ordered by population. Only exact matches jump
+  the queue, so a partial query still surfaces the biggest city (Open-Meteo doesn't always
+  return the obvious city first — "manc" buried Manchester). Business logic in the service.
 - **Null-tolerant labels** — some results lack `admin1` or even `country`; the
   mapper must not crash (label falls back to "Lo, Belgium" or "Lo").
 - Pressing Enter with nothing selected picks the **top** suggestion (keyboard users).

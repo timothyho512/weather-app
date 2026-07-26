@@ -30,6 +30,36 @@ class LocationServiceTest {
     }
 
     @Test
+    void putsExactNameMatchesFirstThenRanksEachGroupByPopulation() {
+        // A search for "london" wants the places actually named London first (biggest first), then
+        // the longer "London…" names — so even a large "Londonderry" ranks below the small Londons.
+        LocationService service = new LocationService(stubReturning(List.of(
+                geo("Londonderry", "Northern Ireland", "United Kingdom", 90_000L),
+                geo("London", "Ohio", "United States", 10_000L),
+                geo("London", "England", "United Kingdom", 8_000_000L))));
+
+        List<String> regions = service.suggest("london", 5).stream()
+                .map(suggestion -> suggestion.location().admin1())
+                .toList();
+
+        assertThat(regions).containsExactly("England", "Ohio", "Northern Ireland");
+    }
+
+    @Test
+    void ranksPartialQueryMatchesByPopulationNotAlphabetically() {
+        // "man" matches several differently-named cities; only *exact* matches jump the queue, so the
+        // biggest (Manila) must still lead — not the alphabetically-first (Managua). Guards against a
+        // name-first sort re-burying big cities (the "manc buried Manchester" regression).
+        LocationService service = new LocationService(stubReturning(List.of(
+                geo("Managua", "Managua", "Nicaragua", 1_000_000L),
+                geo("Manila", "Metro Manila", "Philippines", 14_000_000L),
+                geo("Manchester", "England", "United Kingdom", 550_000L))));
+
+        assertThat(names(service.suggest("man", 5)))
+                .containsExactly("Manila", "Managua", "Manchester");
+    }
+
+    @Test
     void putsUnknownPopulationLast() {
         LocationService service = new LocationService(stubReturning(List.of(
                 geo("Unknown", "Region", "Country", null),

@@ -31,10 +31,21 @@ public class LocationService {
 
     public List<LocationSuggestion> suggest(String query, int limit) {
         return geocodingClient.search(query, limit).stream()
-                .sorted(BY_POPULATION_DESC)
-                .limit(limit)                       // clamp after ranking: the top-N by population
+                .sorted(exactNameFirst(query.strip()).thenComparing(BY_POPULATION_DESC))
+                .limit(limit)                       // clamp after ranking
                 .map(LocationService::toSuggestion)
                 .toList();
+    }
+
+    /**
+     * Places named *exactly* what the user typed sort ahead of longer/partial hits ("London" before
+     * "Londonderry"). Only exact matches jump the queue — everything else keeps population order — so
+     * a partial query like "man" still leads with the biggest city (Manila) rather than alphabetising.
+     */
+    private static Comparator<GeoLocation> exactNameFirst(String query) {
+        return Comparator.comparing(
+                (GeoLocation location) -> location.name() != null && location.name().equalsIgnoreCase(query),
+                Comparator.reverseOrder());          // true (exact match) before false
     }
 
     private static LocationSuggestion toSuggestion(GeoLocation location) {
