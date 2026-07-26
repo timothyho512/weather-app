@@ -185,8 +185,9 @@ never a `4xx`; and `errorRetryCount` **caps** the attempts so a hard-down backen
 stops. The view still recovers — via the error state's "Try again" and SWR's `revalidateOnReconnect`.
 
 ### Two caches, one hierarchy
-The **client SWR cache** (this tab) is separate from the **Spring forecast cache**
-(server, shared, deferred). Each guards a different hop: SWR spares the browser→backend
-call; Spring spares the backend→Open-Meteo call. A refresh empties SWR but Spring still
-serves without hitting Open-Meteo; a second user gets nothing from your SWR cache but hits
-Spring's warm cache. See [DESIGN.md NFR #5](DESIGN.md).
+The **client SWR cache** (this tab) is separate from the **Spring Open-Meteo cache**
+(server, shared, in-memory). Each guards a different hop: SWR spares the browser→backend
+call; Spring's caching decorators spare the backend→Open-Meteo call (forecast 15 min TTL,
+geocoding 6 h). A refresh empties SWR but Spring still serves without hitting Open-Meteo; a
+second user gets nothing from your SWR cache but hits Spring's warm cache. See
+[DESIGN.md NFR #5](DESIGN.md).

@@ -149,7 +149,7 @@ check it; an NFR you can't verify is decoration.
 | 2 | Latency — forecast | Forecast renders < ~1 s | Single hop (geocode already done). Devtools | now |
 | 3 | Latency — favourites | Dashboard < ~2 s for a handful | **Parallel fan-out** (N forecast calls concurrently, not sequential) | now (drives design) |
 | 4 | Reliability | Upstream failure → clean error, never hang/crash | Timeouts (3 s/5 s); partial degradation (favourites list still loads from DB even if weather fails); error-path tests | now |
-| 5 | Quota / rate limit | Don't burn calls needlessly (~10k/day free tier) | Debounce + min chars; **short-TTL forecast cache** added when the fan-out proves it's needed | now (seam) / later (impl) |
+| 5 | Quota / rate limit | Don't burn calls needlessly (~10k/day free tier) | Debounce + min chars; **caching decorators at both Open-Meteo seams** (forecast 15 min TTL, geocoding 6 h) spare repeated upstream calls — the favourites fan-out re-requests the same points every load | now |
 | 6 | Security | No secret leakage; reject junk input; no injection | Validate params (non-blank, length; lat∈[-90,90], lon∈[-180,180]); **no browser CORS** (browser hits the Next.js BFF; Spring is reached server-to-server, §4.1); sanitised error responses; JPA = parameterised SQL | now |
 | 7 | Accessibility | Keyboard-usable autocomplete | Arrow/Enter/Escape + ARIA combobox roles; clear loading/error/empty states | now (light) |
 | 8 | Maintainability / testability | Layered, DI, seams; meaningful tests | *The graded core.* Unit (service + alert rules + mapping), web slice (controller/errors), repo integration (Testcontainers). `mvn test` | now |
@@ -160,16 +160,18 @@ check it; an NFR you can't verify is decoration.
 No throughput *number* is a requirement — inventing one would be building for
 imagined scale. Instead:
 - The binding constraint isn't our server, it's the **upstream Open-Meteo quota**
-  (~10k calls/day) — already addressed by debounce + planned cache.
+  (~10k calls/day) — addressed by debounce + the caching decorators at both seams.
 - The service is **stateless** (all state in Postgres), so scaling = run more copies
   behind a load balancer. Protect this property (no in-app session/user state).
 - If multi-instance: the in-process cache becomes a shared cache (Redis).
 
 ### Decisions inside the NFRs
 - **Parallel fan-out** — committed (present need, not imagined).
-- **Caching** — plan the seam now (keep forecast fetch in one clean method), add
-  `@Cacheable` + Caffeine when the favourites view shows redundant calls. Deferring
-  it deliberately is itself a good thing to say.
+- **Caching** — built as a **Decorator** over each Open-Meteo port (`CachingForecastClient`,
+  `CachingGeocodingClient`), not Spring's `@Cacheable`: the pattern lives at a real seam, keeps
+  the adapters single-responsibility, and makes the "called once, not twice" behaviour a plain
+  unit test. Caffeine backs each cache (TTL + size cap); a `Ticker` is injected so TTL expiry is
+  tested deterministically. Only successful fetches are cached — a transient failure is retried.
 - **Observability** — health + logs only; Prometheus/Grafana + tracing are the
   "how I'd operate it in prod" extension.
 
@@ -269,7 +271,7 @@ add/remove → POST /api/v1/favourites {label,lat,lon}   |   DELETE /api/v1/favo
 | Persistence tech | Postgres in Docker (over H2) | Interviewer needs Docker running to demo |
 | Favourites fan-out | **Backend** (`/api/v1/favourites?expand=weather`) | Couples the favourites endpoint to forecast fetching |
 | Alerts | Derived + passive | Not authoritative; not proactive |
-| Caching | Deferred (seam now, impl later) | None material — added when evidence appears |
+| Caching | Decorator over each Open-Meteo seam (Caffeine, TTL + size cap) | In-memory, single-instance — a multi-instance deploy needs a shared cache (§6) |
 | Schema management | Flyway migration (over JPA auto-create) | ~10 lines; controlled, versioned schema |
 
 ---
