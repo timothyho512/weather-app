@@ -8,7 +8,12 @@ import {
   createFavourite,
   deleteFavourite,
 } from "@/lib/api";
-import type { Favourite, FavouritesResponse, SelectedLocation } from "@/lib/types";
+import type {
+  EnrichedFavouritesResponse,
+  Favourite,
+  FavouritesResponse,
+  SelectedLocation,
+} from "@/lib/types";
 
 // Coordinates are the favourite's identity (see DATA_MODEL uniqueness). Compare with a small
 // epsilon rather than exact float equality so the same place matches despite rounding.
@@ -47,6 +52,19 @@ export function FavouriteStar({ location }: { location: SelectedLocation }) {
           },
           { optimisticData: optimistic, rollbackOnError: true, populateCache: false, revalidate: true },
         );
+        // The board reads the weather-enriched key (a separate cache entry). Drop the place from it
+        // *directly* rather than a bare revalidate: a revalidate keeps the stale list on screen until
+        // the refetch lands, flashing the removed place when the user opens the board. A removal is
+        // fully derivable (filter by id), so we can write the correct list now; the board's own
+        // on-mount revalidation confirms it.
+        await mutateGlobal(
+          FAVOURITES_WEATHER_KEY,
+          (current?: EnrichedFavouritesResponse) =>
+            current
+              ? { favourites: current.favourites.filter((f) => f.id !== existing.id) }
+              : current,
+          { revalidate: false },
+        );
       } else {
         const pending: Favourite = {
           id: `pending-${location.latitude},${location.longitude}`,
@@ -71,11 +89,11 @@ export function FavouriteStar({ location }: { location: SelectedLocation }) {
             revalidate: true,
           },
         );
+        // On add we lack the weather for the new place, so we can't write a complete board entry —
+        // invalidate the weather key so the board fetches it. This one still shows the new card a
+        // beat late (an accepted trade), unlike removal above which is written directly.
+        await mutateGlobal(FAVOURITES_WEATHER_KEY);
       }
-      // The board reads the weather-enriched key, a separate cache entry (docs/API.md
-      // ?expand=weather). Invalidate it too so a place added/removed here shows up on the board
-      // without a stale flash — the mirror of RemoveFavouriteButton invalidating the plain key.
-      await mutateGlobal(FAVOURITES_WEATHER_KEY);
     } catch {
       // The mutation failed and SWR has already rolled the optimistic change back
       // (rollbackOnError), so the UI is consistent. Catching here just stops the expected

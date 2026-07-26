@@ -1,11 +1,18 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import useSWR from "swr";
 import { describe, it, expect } from "vitest";
 import { server } from "../test/msw/server";
 import { renderWithSwr } from "../test/renderWithSwr";
+import { FAVOURITES_WEATHER_KEY } from "@/lib/api";
 import { FavouriteStar } from "./FavouriteStar";
-import type { Favourite, SelectedLocation } from "@/lib/types";
+import type {
+  EnrichedFavouritesResponse,
+  Favourite,
+  FavouriteWeather,
+  SelectedLocation,
+} from "@/lib/types";
 
 const LONDON: SelectedLocation = {
   label: "London, England, United Kingdom",
@@ -82,4 +89,65 @@ describe("FavouriteStar", () => {
     );
     expect(backend.count()).toBe(0);
   });
+
+  it("updates the board's weather-key cache immediately, without waiting on a refetch", async () => {
+    // The ⭐ removes on the plain key; the board reads the weather key. Freeze the weather-key GET at
+    // the pre-removal list to stand in for "the refetch hasn't landed yet" — so the only way the
+    // board's reader can drop London is a synchronous cross-key cache write (no stale flash when the
+    // user navigates to the board).
+    let plainStore: Favourite[] = [londonFavourite()];
+    const frozenWeather: FavouriteWeather = {
+      ...londonFavourite(),
+      status: "OK",
+      current: {
+        time: "2026-07-22T19:00",
+        temperature: 20,
+        apparentTemperature: 19,
+        humidity: 50,
+        weatherCode: 0,
+        windSpeed: 10,
+        precipitation: 0,
+      },
+      alerts: [],
+    };
+    server.use(
+      http.get("*/api/v1/favourites", ({ request }) => {
+        const expand = new URL(request.url).searchParams.get("expand");
+        if (expand === "weather") {
+          return HttpResponse.json({ favourites: [frozenWeather] }); // frozen-stale weather key
+        }
+        return HttpResponse.json({ favourites: plainStore });
+      }),
+      http.delete("*/api/v1/favourites/:id", ({ params }) => {
+        plainStore = plainStore.filter((f) => f.id !== params.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithSwr(
+      <>
+        <FavouriteStar location={LONDON} />
+        <WeatherKeyProbe />
+      </>,
+    );
+
+    await screen.findByRole("button", { name: /remove from favourites/i });
+    await screen.findByText(LONDON.label);
+
+    await userEvent.click(screen.getByRole("button", { name: /remove from favourites/i }));
+
+    await waitFor(() => expect(screen.queryByText(LONDON.label)).not.toBeInTheDocument());
+  });
 });
+
+// Observes the weather-enriched favourites key so a test can assert the cross-key cache write landed.
+function WeatherKeyProbe() {
+  const { data } = useSWR<EnrichedFavouritesResponse>(FAVOURITES_WEATHER_KEY);
+  return (
+    <ul>
+      {(data?.favourites ?? []).map((f) => (
+        <li key={f.id}>{f.label}</li>
+      ))}
+    </ul>
+  );
+}
